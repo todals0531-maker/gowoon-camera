@@ -18,7 +18,12 @@
     { name: '크림 라떼', temp: 0.45, tint: 0.05, sat: 0.78, con: -0.06, gam: 1.14, fade: 0.05, sh: [0.03, 0.015, 0], hi: [0.02, 0.01, -0.02] },
     { name: '바닷바람', temp: -0.3, tint: -0.12, sat: 1.1, con: 0.08, gam: 1.1, sh: [-0.02, 0.02, 0.04], hi: [0.01, 0.02, 0.01] },
     { name: '포도맛', temp: -0.15, tint: 0.7, sat: 0.95, con: 0.1, gam: 1.05, fade: 0.05, sh: [0.03, -0.01, 0.07], hi: [0.03, 0.01, 0.03] },
-    { name: '흑백 사진', sat: 0, con: 0.28, gam: 1.06, fade: 0.02, grain: 0.045, vig: 0.18 }
+    { name: '흑백 사진', sat: 0, con: 0.28, gam: 1.06, fade: 0.02, grain: 0.045, vig: 0.18 },
+    { name: '똑딱이 디카', temp: -0.12, tint: 0.08, sat: 1.15, con: 0.3, gam: 1.1, grain: 0.04, vig: 0.25, sh: [0, 0.01, 0.04], hi: [0.04, 0.03, 0.03] },
+    { name: '디카 밤플래시', temp: -0.25, sat: 0.95, con: 0.45, gam: 1.12, grain: 0.07, vig: 0.4, sh: [-0.02, 0, 0.05], hi: [0.05, 0.05, 0.06] },
+    { name: '필름 일광', temp: 0.3, tint: -0.1, sat: 0.92, con: 0.15, gam: 1.04, fade: 0.08, grain: 0.055, sh: [0, 0.025, 0.02], hi: [0.05, 0.025, -0.03] },
+    { name: '청량한 하늘', temp: -0.4, sat: 1.15, con: 0.05, gam: 1.18, sh: [0, 0.02, 0.05], hi: [-0.01, 0.01, 0.03] },
+    { name: '첫눈', temp: -0.3, tint: 0.2, sat: 0.8, con: -0.1, gam: 1.25, fade: 0.07, sh: [0.02, 0.02, 0.05], hi: [0.02, 0.02, 0.04] }
   ];
 
   const LIP = [['장미', '#c8324f'], ['산호', '#ee6350'], ['분홍', '#e8578c'], ['벽돌', '#a63a32'], ['자두', '#8c2f57'], ['살구', '#dd8066']];
@@ -27,6 +32,8 @@
   const SHADOW = [['갈색', '#8a5a44'], ['복숭아', '#e08a6a'], ['분홍', '#d9789a'], ['보라', '#8b6bb0'], ['금빛', '#c9994f'], ['회색', '#5d5a66']];
   const LENS = [['갈색', '#8a5a33'], ['회색', '#93a0ab'], ['파랑', '#4c86c8'], ['초록', '#5c9a6a'], ['보라', '#9070c4'], ['꿀색', '#c08a3a']];
 
+  const HAIR = [['밤색', '#7a4a32'], ['애쉬', '#8d8a92'], ['금발', '#d9b36a'], ['와인', '#8e2f45'], ['분홍', '#d9789f'], ['파랑', '#3f6cb0'], ['카키', '#6e7048']];
+  const BGC = [['흰색', '#ffffff'], ['증명 파랑', '#b9d3ee'], ['회색', '#c9c9cd'], ['분홍', '#f7cdd8'], ['크림', '#f3ead8'], ['검정', '#151417']];
   // def: 처음 골랐을 때 켜지는 세기, face: 얼굴 인식이 있어야 되는 항목
   const TABS = [
     { id: 'preset', name: '조합' },
@@ -34,7 +41,7 @@
     { id: 'skin', name: '피부', items: [
       { k: 'skin', name: '매끈하게', def: 50 }, { k: 'blem', name: '잡티', def: 50 },
       { k: 'tone', name: '피부 톤', min: -100, def: 30 }, { k: 'glow', name: '화사하게', def: 30 },
-      { k: 'dark', name: '다크서클', def: 50, face: 1 }, { k: 'teeth', name: '치아', def: 50, face: 1 }, { k: 'eyeb', name: '눈빛', def: 40, face: 1 }] },
+      { k: 'wrinkle', name: '주름', def: 50, face: 1 }, { k: 'dark', name: '다크서클', def: 50, face: 1 }, { k: 'teeth', name: '치아', def: 50, face: 1 }, { k: 'eyeb', name: '눈빛', def: 40, face: 1 }] },
     { id: 'face', name: '얼굴', items: [
       { k: 'slim', name: '갸름하게', def: 40, face: 1 }, { k: 'small', name: '작은 얼굴', def: 30, face: 1 }, { k: 'jaw', name: '턱 길이', min: -100, def: -30, face: 1 },
       { k: 'eyes', name: '눈 크게', def: 40, face: 1 }, { k: 'nose', name: '코 볼', def: 40, face: 1 }, { k: 'noseL', name: '코 길이', min: -100, def: -30, face: 1 },
@@ -44,7 +51,12 @@
       { k: 'brow', name: '눈썹', def: 45, face: 1, colors: BROW }, { k: 'shadow', name: '섀도', def: 45, face: 1, colors: SHADOW },
       { k: 'liner', name: '아이라인', def: 60, face: 1 }, { k: 'lash', name: '속눈썹', def: 60, face: 1 },
       { k: 'lens', name: '렌즈', def: 55, face: 1, colors: LENS }, { k: 'aegyo', name: '애교살', def: 45, face: 1 },
-      { k: 'contour', name: '음영', def: 40, face: 1 }, { k: 'hilite', name: '광채', def: 40, face: 1 }] },
+      { k: 'contour', name: '음영', def: 40, face: 1 }, { k: 'hilite', name: '광채', def: 40, face: 1 },
+      { k: 'hair', name: '머리색', def: 55, seg: 1, colors: HAIR }] },
+    { id: 'body', name: '몸매', items: [
+      { k: 'waist', name: '허리 잘록', def: 40 }, { k: 'legs', name: '다리 길게', def: 40 }, { k: 'waistY', name: '허리 위치', min: -100, def: 0 }] },
+    { id: 'bg', name: '배경', items: [
+      { k: 'bgblur', name: '배경 흐림', def: 70, seg: 1 }, { k: 'bgfill', name: '배경 색', def: 100, seg: 1, colors: BGC }] },
     { id: 'color', name: '색감', items: [
       { k: 'bright', name: '밝기', min: -100, def: 20 }, { k: 'con', name: '대비', min: -100, def: 20 }, { k: 'sat', name: '채도', min: -100, def: 20 },
       { k: 'temp', name: '온도', min: -100, def: 20 }, { k: 'tint', name: '색조', min: -100, def: 20 }, { k: 'sharp', name: '선명하게', def: 40 },

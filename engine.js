@@ -56,6 +56,7 @@
   const VS_WARP = `#version 300 es
   precision highp float;
   in vec2 p; out vec2 uv; out vec2 at; uniform float flip, asp; uniform int n; uniform vec4 W[${MAXW}]; uniform vec2 D[${MAXW}];
+  uniform float waist, legs; uniform vec2 mid;
   void main(){
     vec2 q = vec2(p.x, p.y/asp), m = vec2(0.);
     for(int i=0;i<n;i++){
@@ -64,12 +65,16 @@
     }
     vec2 e = smoothstep(vec2(0.),vec2(.04),p)*smoothstep(vec2(0.),vec2(.04),1.-p);
     m *= e; at = p; uv = p + vec2(m.x, m.y*asp);
+    // 몸매: 허리 높이 둘레를 가운데로 당기고, 아래 절반은 위쪽(허벅지)을 늘린다. 화면 끝은 그대로
+    if(waist>0.){ float dx = p.x-mid.x, dy = (p.y-mid.y)/.11; uv.x += dx*waist*.22*exp(-dy*dy)*exp(-dx*dx/.05)*e.x; }
+    if(legs>0. && p.y>.5) uv.y -= legs*.3*(p.y-.5)*(1.-p.y)/.5;
     gl_Position = vec4(p.x*2.-1., flip>.5 ? 1.-p.y*2. : p.y*2.-1., 0., 1.);
   }`;
 
   const FS_FINAL = HEAD + `
   in vec2 at;
-  uniform sampler2D src, soft, wide, mA, mB, mC; uniform vec4 crop; uniform float mirror, asp; uniform vec2 texel;
+  uniform sampler2D src, soft, wide, mA, mB, mC, seg;
+  uniform float hasSeg, wrinkle, hair, bgblur, bgfill; uniform vec3 hairC, bgfillC; uniform vec4 crop; uniform float mirror, asp; uniform vec2 texel;
   uniform float skin, blem, tone, glow, dark, teeth, eyeb, bloom, sharp, bright, con2, sat2, temp2, tint2, vig2, grain2, amt, hasFace, seed;
   uniform float lip, blush, brow, shadow, lens, aegyo, contour, hilite;
   uniform vec4 oval[2]; uniform vec2 turn[2];
@@ -98,10 +103,14 @@
   }
   void main(){
     vec3 c = raw(uv); vec4 b = texture(soft, uv);
+    float back = 0., locks = 0.;
+    if(hasSeg>.5){ vec2 q = uv; if(mirror>.5) q.x = 1.-q.x; vec2 s = texture(seg, crop.xy+q*crop.zw).rg; back = smoothstep(.25,.75,s.r); locks = smoothstep(.2,.8,s.g); }
+    c = mix(c, texture(wide, uv).rgb, back*min(1., bgblur*1.25));
     vec4 A = vec4(0.), B = vec4(0.), C = vec4(0.);
     if(hasFace>.5){ A = texture(mA,uv); B = texture(mB,uv); C = texture(mC,uv); }
     float guard = 1.-smoothstep(.1,.6,B.w), eye = smoothstep(.8,.97,B.w), sk = b.a*guard;
     if(hasFace>.5) sk *= mix(.25,1.,inFace());
+    sk *= 1.-back;
 
     // 피부: 원본과 부드러운 판의 작은 차이(결·잡티)만 줄이고 큰 차이(윤곽)는 둔다. 잡티는 어두운 점을 더 넓게 잡는다
     vec3 d = c-b.rgb; float n = length(d), down = step(luma(d),0.);
@@ -109,8 +118,10 @@
     c -= d*sk*max(skin*(1.-keep)*.88, blem*down*(1.-keepD)*.95);
     if(sharp>0.){
       vec3 s4 = (raw(uv+vec2(texel.x,0.))+raw(uv-vec2(texel.x,0.))+raw(uv+vec2(0.,texel.y))+raw(uv-vec2(0.,texel.y)))*.25;
-      c += (raw(uv)-s4)*sharp*1.6*(1.-sk*max(skin,blem)*.85);
+      c += (raw(uv)-s4)*sharp*1.6*(1.-sk*max(skin,blem)*.85)*(1.-back*bgblur);
     }
+    // 주름: 얼굴 피부에서 주위보다 어두운 골을 메운다
+    if(wrinkle>0. && hasFace>.5) c -= min(d, vec3(0.))*sk*inFace()*wrinkle*(1.-smoothstep(.24,.5,n));
     c = clamp(c,0.,1.); float l = luma(c);
     // 피부 톤: + 맑고 하얗게, - 건강하게 그을린
     if(tone>0.) c = mix(c, mix(vec3(l),1.-(1.-c)*(1.-c*.36),.86)+vec3(.030,.006,.026), sk*tone);
@@ -136,6 +147,7 @@
       c = mix(c, vec3(.075,.05,.05), B.x*.92);
     }
 
+    if(hair>0.){ c = clamp(c,0.,1.); l = luma(c); c = mix(c, clamp(hairC*(l*1.7+.18)+l*l*.3,0.,1.), locks*hair*.85); }
     vec3 wi = texture(wide, uv).rgb;
     c = clamp(c,0.,1.);
     c = bright>=0. ? 1.-pow(1.-c, vec3(1.+bright*.9)) : pow(c, vec3(1.-bright*.8));
@@ -150,6 +162,7 @@
     c = clamp(mix(vec3(luma(c)), c, 1.+sat2*(sat2>0.?.7:1.)),0.,1.);
     if(amt>0.) c = mix(c, look(c), amt);
     c *= 1.-vig2*.75*edge();
+    c = mix(c, bgfillC, back*bgfill);
     c += noise()*grain2*.22 + (hash(gl_FragCoord.xy)-.5)/255.;
     o = vec4(clamp(c,0.,1.),1.);
   }`;
@@ -275,9 +288,11 @@
       this.bind(0, this.src);
       gl.uniform1i(u.src, 0); gl.uniform4fv(u.crop, crop); gl.uniform1f(u.mirror, s.mirror ? 1 : 0); gl.uniform2f(u.px, 1 / w, 1 / h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (L.bloom || L.glow) { this.blur(this.work[0], this.wide[1], 1, 0, 9); this.blur(this.wide[1], this.wide[0], 0, 1, 9); }
-      if (L.skin || L.blem) {
-        const r = 0.17 + 0.13 * L.blem / 100;
+      if (L.bloom || L.glow || L.bgblur) { this.blur(this.work[0], this.wide[1], 1, 0, 9); this.blur(this.wide[1], this.wide[0], 0, 1, 9); }
+      this.hasSeg = !!s.seg;
+      if (this.hasSeg) this.segTex = this.picture(s.seg);
+      if (L.skin || L.blem || L.wrinkle) {
+        const r = 0.17 + 0.13 * Math.max(L.blem, L.wrinkle) / 100;
         this.blur(this.work[0], this.work[1], 1.6, 0, r); this.blur(this.work[1], this.work[0], 0, 1.6, r);
         this.blur(this.work[0], this.work[1], 1, 0, r); this.blur(this.work[1], this.work[0], 0, 1, r);
       }
@@ -297,6 +312,9 @@
       const gl = this.gl, u = this.use(this.pFinal, this.grid, fb, w, h), f = FILTERS[L.filter] || FILTERS[0], one = (k, v) => { if (u[k]) gl.uniform1f(u[k], v); };
       [this.src, this.work[0].tex, this.wide[0].tex, ...this.mask.tex].forEach((t, i) => this.bind(i, t));
       ['src', 'soft', 'wide', 'mA', 'mB', 'mC'].forEach((k, i) => gl.uniform1i(u[k], i));
+      this.bind(6, this.hasSeg ? this.segTex : this.wide[0].tex); gl.uniform1i(u.seg, 6); one('hasSeg', this.hasSeg ? 1 : 0);
+      const mid = s.mid || [0.5, 0.6];
+      gl.uniform2f(u.mid, mid[0], mid[1] + (L.waistY || 0) / 100 * 0.2);
       gl.uniform4fv(u.crop, s.crop); one('mirror', s.mirror ? 1 : 0); one('asp', w / h); one('flip', flip ? 1 : 0); one('hasFace', this.hasFace ? 1 : 0); one('seed', s.seed || 0);
       gl.uniform2f(u.texel, 1 / (540 * Math.max(1, w / h)) * 0.6, 1 / (540 * Math.max(1, h / w)) * 0.6);
       const ov = new Float32Array(8), tu = new Float32Array(4);
@@ -305,7 +323,7 @@
       const n = Math.min(MAXW, s.warps.length);
       for (let i = 0; i < n; i++) { const a = s.warps[i]; this.Wa.set(a.slice(0, 4), i * 4); this.Da.set(a.slice(4), i * 2); }
       gl.uniform1i(u.n, n); if (n) { gl.uniform4fv(u.W, this.Wa); gl.uniform2fv(u.D, this.Da); }
-      for (const k of ['skin', 'blem', 'tone', 'glow', 'dark', 'teeth', 'eyeb', 'bloom', 'sharp', 'bright', 'lip', 'blush', 'brow', 'shadow', 'lens', 'aegyo', 'contour', 'hilite']) one(k, L[k] / 100);
+      for (const k of ['skin', 'blem', 'tone', 'glow', 'dark', 'teeth', 'eyeb', 'bloom', 'sharp', 'bright', 'lip', 'blush', 'brow', 'shadow', 'lens', 'aegyo', 'contour', 'hilite', 'wrinkle', 'hair', 'bgblur', 'bgfill', 'waist', 'legs']) one(k, L[k] / 100);
       for (const k of ['con', 'sat', 'temp', 'tint', 'vig', 'grain']) one(k + '2', L[k] / 100);
       for (const k in COLORS) gl.uniform3fv(u[k + 'C'], COLORS[k][L[k + 'C']] || COLORS[k][0]);
       one('amt', L.filter ? L.amount / 100 : 0);

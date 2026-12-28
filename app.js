@@ -26,7 +26,19 @@
   const remember = () => { try { localStorage.setItem('camera-settings', JSON.stringify(S)); } catch (e) { /* 비공개 모드 */ } };
 
   let mode = 'start', tab = '', item = null, engine = null, stream = null, camToken = 0, zoom = 1, wideCam = null, useWide = false;
-  const faces = new Faces();
+  const faces = new Faces(), seg = new Segment();
+  const needSeg = (L) => !!(L.hair || L.bgblur || L.bgfill);
+  function loadSeg() {
+    if (seg.state === 'on') return Promise.resolve();
+    if (seg.state !== 'failed') toast('배경·머리 인식을 준비하고 있어요(처음만 조금 걸려요)', 8000);
+    return seg.load().then(() => { $('toast').classList.remove('on'); if (seg.state === 'failed') toast('이 폰에서는 배경·머리색 기능이 켜지지 않아요.'); dirty = true; });
+  }
+  async function findSeg() {
+    const a = album;
+    if (!a || !needSeg(S.look)) return;
+    await loadSeg(); await seg.still(a.work, a.work.width, a.work.height);
+    if (album === a) dirty = true;
+  }
   let album = null;                 // { img, rot, flip, angle, zoom, x, y, ratio, work }
   let sheet = null;                 // 네컷·콜라주 진행 중인 판
   let dirty = true, comparing = false, lastTime = -1, thumbsDue = false, countTimer = 0, busy = false, rec = null;
@@ -63,6 +75,8 @@
     const s = { crop, mirror, look: S.look, warps: [], shape: null, sprites: [], seed: live() ? (t * 13) % 7 : 0 };
     if (comparing) { s.look = NONE; return s; }
     const F = faces.view(crop, mirror, asp);
+    if (needSeg(S.look) && seg.ready) s.seg = seg.out;
+    if (F.length) { const P = F[0].P, fh = P[152][1] - P[10][1]; s.mid = [(P[10][0] + P[152][0]) / 2, clamp((P[152][1] + fh * 1.7) * asp, 0.35, 0.9)]; }
     if (F.length) { s.warps = FaceShape.warps(F, S.look); s.shape = FaceShape.masks(F, asp, S.look); s.ovals = FaceShape.ovals(F); }
     if (S.sticker || S.effect) s.sprites = Stickers.place(S.sticker, S.effect, F, asp, t);
     if (S.stamp && S.shoot !== 'cut4' && S.shoot !== 'collage') s.sprites.push(Stickers.dateStamp(asp));
@@ -110,9 +124,10 @@
       const fresh = newFrame || (!cam.requestVideoFrameCallback && cam.currentTime !== lastTime);
       if (!fresh && !dirty) return;
       const t0 = performance.now();
-      if (cam.videoWidth !== engine.srcW || cam.videoHeight !== engine.srcH) { engine.srcW = cam.videoWidth; engine.srcH = cam.videoHeight; faces.reset(); layout(); thumbsDue = true; }
+      if (cam.videoWidth !== engine.srcW || cam.videoHeight !== engine.srcH) { engine.srcW = cam.videoWidth; engine.srcH = cam.videoHeight; faces.reset(); seg.reset(); layout(); thumbsDue = true; }
       lastTime = cam.currentTime; dirty = newFrame = false;
       if (fresh) faces.live(cam, cam.videoWidth, cam.videoHeight);
+      if (needSeg(S.look)) { if (seg.state === 'off') loadSeg(); else if (fresh) seg.live(cam, cam.videoWidth, cam.videoHeight); } else seg.ready = false;
       engine.upload(cam, cam.videoWidth, cam.videoHeight, false);
       paint();
       if (fresh) measure(performance.now() - t0);
@@ -357,11 +372,11 @@
       g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h);
       if (album) album.img.width = album.work.width = 0;
       if (sheet) dropSheet();
-      stopCamera(); faces.reset();
+      stopCamera(); faces.reset(); seg.reset();
       album = { img: c, rot: 0, flip: false, angle: 0, zoom: 1, x: 0.5, y: 0.5, ratio: '원본', work: el('canvas') };
       bake(album.work, 1600); engine.upload(album.work, album.work.width, album.work.height, true);
       thumbsDue = true; setMode('album'); $('toast').classList.remove('on');
-      findFaces(true);
+      findFaces(true).then(findSeg);
     } catch (e) { console.error(e); toast('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.'); } finally { URL.revokeObjectURL(url); }
   };
   let faceTimer = 0;
@@ -395,7 +410,7 @@
   }
   function recrop() {
     bake(album.work, 1600); engine.upload(album.work, album.work.width, album.work.height, true);
-    faces.reset(); layout(); clearTimeout(faceTimer); faceTimer = setTimeout(() => findFaces(false), 180);
+    faces.reset(); seg.reset(); layout(); clearTimeout(faceTimer); faceTimer = setTimeout(() => findFaces(false).then(findSeg), 180);
   }
   $('btnSave').onclick = async () => {
     const btn = $('btnSave');
@@ -403,6 +418,7 @@
     btn.classList.add('busy');
     try {
       if (!faces.list.length && faces.state === 'on') await findFaces(false);
+      if (needSeg(S.look) && !seg.ready) await findSeg();
       const full = el('canvas'); bake(full, 8192);
       const [w, h] = limit(full.width, full.height), out = el('canvas');
       out.width = w; out.height = h;
@@ -461,7 +477,7 @@
     let kids = [];
     if (tab === 'preset') {
       const mine = S.mine.findIndex((m) => same(S.look, m.look));
-      const set = (look) => () => { S.look = Object.assign({}, ZERO, look); remember(); changed(); drawTray(); };
+      const set = (look) => () => { S.look = Object.assign({}, ZERO, look); remember(); changed(); drawTray(); if (mode === 'album') findSeg(); };
       kids = PRESETS.map((p) => chip(p.name, same(S.look, p.look) ? ' on' : '', set(p.look)));
       S.mine.forEach((m, i) => kids.push(chip(m.name, i === mine ? ' on' : ' set', set(m.look))));
       if (mine >= 0) kids.push(chip('이 조합 지우기', '', () => { const [m] = S.mine.splice(mine, 1); remember(); drawTray(); toast(`‘${m.name}’ 조합을 지웠어요`); }));
@@ -476,11 +492,25 @@
       kids = (tab === 'sticker' ? STICKERS : EFFECTS).map((s, i) => { const [b, c] = tile(s.name, S[tab] === i, () => { S[tab] = i; remember(); changed(); mark(i); if (tab === 'sticker') needFace(); }); Stickers.icon(tab, i, c); return b; });
     } else if (tab === 'crop' && album) {
       const a = album, go = (f) => () => { f(); recrop(); drawTray(); };
-      kids = [chip('왼쪽으로 돌리기', '', go(() => { a.rot = (a.rot + 3) % 4; a.x = a.y = 0.5; })), chip('좌우 뒤집기', a.flip ? ' set' : '', go(() => { a.flip = !a.flip; a.x = 1 - a.x; })),
+      const idPhoto = () => {                                    // 증명사진 3.5×4.5: 흰 배경, 얼굴을 가운데로
+        a.ratio = '7:9'; a.angle = 0; a.x = a.y = 0.5; a.zoom = 1;
+        bake(a.work, 1600);
+        const f = faces.list[0];
+        if (f) {
+          const v = windowOf(a), P = f.pts, W = a.work.width, H = a.work.height;
+          const fh = (P[152][1] - P[10][1]) * H * v.vh / H, cx = (P[10][0] + P[152][0]) / 2 * v.vw + v.cx - v.vw / 2, cy = (P[10][1] + P[152][1]) / 2 * v.vh + v.cy - v.vh / 2;
+          a.zoom = clamp(v.vh * 0.52 / fh, 1, 5);
+          const n = windowOf(a), rx = n.W - 2 * n.hx, ry = n.H - 2 * n.hy;
+          a.x = rx > 1 ? clamp((cx - n.hx) / rx, 0, 1) : 0.5; a.y = ry > 1 ? clamp((cy + n.vh * 0.04 - n.hy) / ry, 0, 1) : 0.5;
+        }
+        S.look.bgfill = 100; S.look.bgfillC = 0; S.look.bgblur = 0; remember(); thumbsDue = true;
+      };
+      kids = [chip('증명사진', a.ratio === '7:9' ? ' on' : '', go(idPhoto)), chip('왼쪽으로 돌리기', '', go(() => { a.rot = (a.rot + 3) % 4; a.x = a.y = 0.5; })), chip('좌우 뒤집기', a.flip ? ' set' : '', go(() => { a.flip = !a.flip; a.x = 1 - a.x; })),
         ...CROPS.map((r) => chip(r, a.ratio === r ? ' on' : '', go(() => { a.ratio = r; a.x = a.y = 0.5; a.zoom = 1; })))];
     } else kids = t.items.map((i) => chip(i.name, i === item ? ' on' : S.look[i.k] ? ' set' : '', () => {
       item = i; if (!S.look[i.k]) S.look[i.k] = i.def;             // 처음 고르면 알맞은 세기로 켠다
       if (i.face) needFace(); remember(); changed(); drawTray();
+      if (i.seg) { if (mode === 'album') findSeg(); else loadSeg(); }
     }));
     box.replaceChildren(...kids); box.scrollLeft = at;
     drawSlider(); drawColors();
@@ -574,5 +604,5 @@
   $('startTip').hidden = !(/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone);
   if (engine && S.started) startCamera();
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.APP = { S, faces, speed, get engine() { return engine; }, scene, paint, size: () => [viewW, viewH] };   // PC 점검용
+  window.APP = { S, seg, faces, speed, get engine() { return engine; }, scene, paint, size: () => [viewW, viewH] };   // PC 점검용
 })();

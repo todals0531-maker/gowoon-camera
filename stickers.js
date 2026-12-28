@@ -54,6 +54,10 @@
   const freckles = () => pic('freckles', 140, 40, (g) => { [[14, 14, 5, '#f6c945'], [28, 24, 3.4, '#f58fa8'], [40, 13, 3.6, '#8fc3ec'], [20, 31, 3, '#fff'], [100, 13, 3.6, '#8fc3ec'], [112, 24, 3.4, '#f58fa8'], [126, 14, 5, '#f6c945'], [120, 31, 3, '#fff'], [58, 22, 2.6, '#fff'], [82, 22, 2.6, '#f6c945']].forEach(([x, y, r, c]) => fill(g, c, () => star(g, x, y, r, 5, 0.45))); });
   const blushPic = () => pic('blushPic', 60, 40, (g) => { const r = g.createRadialGradient(30, 20, 2, 30, 20, 20); r.addColorStop(0, 'rgba(245,110,140,.62)'); r.addColorStop(1, 'rgba(245,110,140,0)'); g.fillStyle = r; g.fillRect(0, 0, 60, 40); for (const x of [22, 30, 38]) line(g, 'rgba(215,70,105,.7)', 1.6, () => { g.moveTo(x + 2, 14); g.lineTo(x - 3, 24); }); });
 
+  const round = () => pic('round', 140, 54, (g) => { line(g, '#b98a3a', 3, () => { g.moveTo(58, 22); g.quadraticCurveTo(70, 14, 82, 22); }); for (const x of [36, 104]) { fill(g, 'rgba(255,255,255,.12)', () => g.arc(x, 27, 23, 0, 7)); line(g, '#b98a3a', 3, () => g.arc(x, 27, 23, 0, 7)); } });
+  const bloomOne = () => pic('bloomOne', 70, 60, (g) => { leaf(g, 30, 38, 34, 0.3); leaf(g, 30, 34, 30, 2.7); flower(g, 34, 30, 26, '#fbd0da', '#f3c24d'); });
+  const mustache = () => pic('mustache', 120, 40, (g) => fill(g, '#3a2a24', () => { g.moveTo(60, 12); g.bezierCurveTo(82, -2, 92, 34, 118, 14); g.bezierCurveTo(108, 46, 74, 36, 60, 22); g.bezierCurveTo(46, 36, 12, 46, 2, 14); g.bezierCurveTo(28, 34, 38, -2, 60, 12); }));
+
   // 붙이는 자리. w: 얼굴 너비를 1로 둔 크기, x/y: 자리에서 옆/아래로 옮김
   const pair = (p, w, x, y, rot) => [{ at: 'head', p, w, x: -x, y, rot: -(rot || 0) }, { at: 'head', p, w, x, y, rot: rot || 0, turn: 1 }];
   const STICKERS = [
@@ -70,7 +74,10 @@
     { name: '선글라스', parts: () => [{ at: 'eyes', p: shades('sg', 'rgba(30,26,34,.82)'), w: 0.98, x: 0, y: 0.02 }] },
     { name: '하트 안경', parts: () => [{ at: 'eyes', p: shades('hg', 'rgba(238,84,124,.72)', 'heart'), w: 1.04, x: 0, y: 0.02 }] },
     { name: '하트 볼', parts: () => [{ at: 'cheeks', p: cheekHeart(), w: 0.17 }] },
-    { name: '별 주근깨', parts: () => [{ at: 'nose', p: freckles(), w: 0.78, x: 0, y: -0.1 }] }
+    { name: '별 주근깨', parts: () => [{ at: 'nose', p: freckles(), w: 0.78, x: 0, y: -0.1 }] },
+    { name: '동그란 안경', parts: () => [{ at: 'eyes', p: round(), w: 0.98, x: 0, y: 0.02 }] },
+    { name: '귀 옆 꽃', parts: () => [{ at: 'head', p: bloomOne(), w: 0.34, x: 0.42, y: 0.12 }] },
+    { name: '콧수염', parts: () => [{ at: 'nose', p: mustache(), w: 0.5, x: 0, y: 0.11 }] }
   ];
 
   const dot = {
